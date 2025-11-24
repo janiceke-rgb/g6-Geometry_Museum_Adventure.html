@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>幾何博物館的修復任務 (隨機化增強版)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f0f9ff;
+            touch-action: manipulation;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        
+        /* Animations */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .shake {
+            animation: shake 0.3s ease-in-out;
+            border-color: #ef4444 !important;
+            background-color: #fee2e2 !important;
+        }
+
+        .museum-bg {
+            background-image: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+
+        .math-btn {
+            transition: all 0.2s;
+            border-bottom-width: 4px;
+        }
+        .math-btn:active {
+            transform: translateY(2px);
+            border-bottom-width: 1px;
+        }
+
+        /* Progress Bar */
+        .progress-bar-container {
+            width: 100%;
+            height: 8px;
+            background-color: rgba(255,255,255,0.3);
+            border-radius: 4px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            background-color: #fbbf24;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+        
+        /* Option Button Styles */
+        .option-card {
+            transition: all 0.3s ease;
+        }
+        .option-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="museum-bg flex items-center justify-center p-2 sm:p-4">
+
+    <!-- Game Container -->
+    <div id="game-container" class="bg-white w-full max-w-2xl rounded-3xl card-shadow overflow-hidden relative h-[90vh] sm:h-[650px] flex flex-col">
+        
+        <!-- Header -->
+        <header class="bg-indigo-900 text-white p-3 z-10 shrink-0">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <div class="bg-indigo-700 p-2 rounded-lg">
+                        <i class="fas fa-puzzle-piece text-yellow-400"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs opacity-75">關卡進度</div>
+                        <div class="font-bold text-lg leading-tight"><span id="level-num">1</span> <span class="text-sm opacity-75">/ 10</span></div>
+                    </div>
+                </div>
+                
+                <div class="absolute left-1/2 transform -translate-x-1/2 text-center hidden sm:block">
+                    <h1 class="font-bold text-xl tracking-wider">幾何博物館</h1>
+                </div>
+
+                <div class="text-right">
+                    <div class="text-xs opacity-75">得分</div>
+                    <div class="font-bold text-xl text-yellow-300" id="score-display">0</div>
+                </div>
+            </div>
+            <!-- Progress Bar -->
+            <div class="progress-bar-container">
+                <div id="progress-fill" class="progress-bar-fill"></div>
+            </div>
+        </header>
+
+        <!-- Main Content (Scrollable) -->
+        <main class="flex-grow relative p-2 overflow-y-auto overflow-x-hidden scroll-smooth pb-32" id="main-scroll">
+            
+            <!-- Guide Character -->
+            <div class="flex justify-center mb-2 sticky top-0 z-20 pt-2">
+                <div class="bg-white/95 backdrop-blur px-4 py-2 rounded-full border-2 border-indigo-100 shadow-md flex items-center gap-2 animate-float transition-all duration-300" id="guide-box">
+                    <span class="text-2xl">🦁</span>
+                    <span id="guide-text" class="text-indigo-900 font-bold text-sm">準備好修復展品了嗎？</span>
+                    <button onclick="speakGuideText()" class="text-indigo-500 hover:text-indigo-700 transition w-6 h-6 flex items-center justify-center rounded-full hover:bg-indigo-50">
+                        <i class="fas fa-volume-up"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Screen: Start -->
+            <div id="screen-start" class="flex flex-col items-center justify-center h-[300px] text-center space-y-6 mt-10">
+                <div class="text-7xl animate-bounce">🏛️</div>
+                <div>
+                    <h2 class="text-3xl font-bold text-indigo-900 mb-2">博物館修復任務</h2>
+                    <p class="text-gray-500 font-bold">每次都有不一樣的數字喔！</p>
+                </div>
+                <button onclick="startGame()" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-white text-xl font-bold py-4 px-12 rounded-full shadow-lg transform transition hover:scale-105 hover:shadow-xl active:scale-95">
+                    開始挑戰 🚀
+                </button>
+            </div>
+
+            <!-- Screen: Game (Dynamic Content) -->
+            <div id="screen-game" class="hidden flex flex-col items-center w-full max-w-lg mx-auto">
+                <!-- Dynamic Title Block -->
+                <div id="game-question-block" class="w-full bg-blue-50 p-4 rounded-xl border-2 border-blue-100 mb-4 transition-colors duration-300">
+                    <div class="flex justify-between items-start mb-2">
+                        <span id="q-tag" class="bg-blue-600 text-white text-xs px-2 py-1 rounded">題目類型</span>
+                        <button id="btn-speak-q" class="text-blue-500"><i class="fas fa-volume-up fa-lg"></i></button>
+                    </div>
+                    <h3 id="q-text" class="text-lg font-bold text-gray-800 leading-snug">題目載入中...</h3>
+                </div>
+
+                <!-- Dynamic Visual Area (Full Shapes) -->
+                <div id="game-visual-area" class="w-full min-h-[160px] flex justify-center items-center py-2 mb-4 bg-gray-50 rounded-xl relative overflow-hidden p-4">
+                    <!-- SVG injected here -->
+                </div>
+
+                <!-- Dynamic Interaction Area (Choice Buttons) -->
+                <div id="game-interaction-area" class="w-full">
+                    <!-- Option Buttons injected here -->
+                </div>
+            </div>
+
+            <!-- Screen: Result -->
+            <div id="screen-result" class="hidden flex flex-col items-center justify-center min-h-[400px] text-center space-y-6 pt-10">
+                <div class="text-6xl animate-bounce">🏆</div>
+                <h2 class="text-3xl font-bold text-indigo-900">任務全數完成！</h2>
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-indigo-100 w-full max-w-sm">
+                    <p class="text-gray-500">總得分</p>
+                    <p class="text-6xl font-black text-yellow-500 mb-4" id="final-score">0</p>
+                    <div class="border-t pt-4 space-y-2">
+                        <p class="text-gray-600 text-sm">獲得稱號</p>
+                        <p class="text-indigo-800 font-bold text-2xl" id="final-title">小小修復師</p>
+                    </div>
+                </div>
+                <button onclick="resetGame()" class="bg-indigo-600 text-white text-lg font-bold py-3 px-8 rounded-full shadow-lg hover:bg-indigo-700 transition">
+                    重新挑戰
+                </button>
+            </div>
+
+        </main>
+
+        <!-- Fixed Bottom Action Bar -->
+        <footer class="absolute bottom-0 w-full bg-white/95 backdrop-blur border-t p-4 pb-6 z-30 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]" id="action-bar" style="display:none;">
+             <div id="feedback-msg" class="text-center font-bold text-lg mb-2 h-6 text-transparent transition-all"></div>
+            <button id="next-btn" onclick="nextLevel()" class="w-full bg-green-500 text-white text-xl font-bold py-3 rounded-xl shadow-lg border-b-4 border-green-600 hover:bg-green-600 active:border-b-0 active:translate-y-1 hidden transition flex justify-center items-center gap-2">
+                <span>下一關</span> <i class="fas fa-arrow-right"></i>
+            </button>
+        </footer>
+
+    </div>
+
+    <!-- Logic -->
+    <script>
+        // --- Game Config ---
+        const TOTAL_LEVELS = 10;
+        let currentLevelIndex = 1;
+        let score = 0;
+        let state = {}; 
+
+        // Level Config
+        // NOTE: 'scale' here acts as a default or curriculum guide, but logic below randomizes inputs around it where appropriate.
+        const levelConfig = [
+            { type: 'identify', subtype: 'enlarge', title: '哪一張是放大圖？' },
+            { type: 'identify', subtype: 'reduce', title: '哪一張是縮小圖？' },
+            { type: 'calc_side_given_scale', scale: 2, title: '放大2倍，邊長變多少？' }, 
+            { type: 'calc_side_given_scale', scale: 3, title: '放大3倍，邊長變多少？' },
+            { type: 'trap_angle', title: '角度會變嗎？' },
+            { type: 'calc_reduction', scale: 2, title: '縮小成一半 (除以2)' },
+            { type: 'calc_scale_given_sides', title: '放大了幾倍？' },
+            { type: 'identify', subtype: 'reduce', title: '再找一次縮小圖！' },
+            { type: 'trap_angle', title: '最後確認角度！' },
+            { type: 'calc_reduction', scale: 4, title: '縮小成 1/4 (除以4)' }
+        ];
+
+        const synth = window.speechSynthesis;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        // --- Audio ---
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now);
+                osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'win') {
+                 [523, 659, 784, 1046].forEach((f, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g);
+                    g.connect(audioCtx.destination);
+                    o.frequency.value = f;
+                    g.gain.setValueAtTime(0.1, now + i*0.1);
+                    g.gain.linearRampToValueAtTime(0, now + i*0.1 + 0.2);
+                    o.start(now + i*0.1);
+                    o.stop(now + i*0.1 + 0.2);
+                });
+            }
+        }
+
+        function speak(text) {
+            if (synth.speaking) synth.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'zh-TW';
+            u.rate = 1.0;
+            synth.speak(u);
+        }
+
+        function speakGuideText() {
+            speak(document.getElementById('guide-text').innerText);
+        }
+
+        function setGuide(text, mood = 'neutral') {
+            const guide = document.getElementById('guide-text');
+            const box = document.getElementById('guide-box');
+            guide.innerText = text;
+            box.classList.remove('shake', 'animate-float');
+            void box.offsetWidth;
+            if (mood === 'error') {
+                box.classList.add('shake');
+            } else {
+                box.classList.add('animate-float');
+            }
+        }
+
+        // --- Core ---
+        function startGame() {
+            score = 0;
+            currentLevelIndex = 1;
+            document.getElementById('score-display').innerText = 0;
+            document.getElementById('screen-start').classList.add('hidden');
+            document.getElementById('screen-game').classList.remove('hidden');
+            document.getElementById('screen-game').style.display = 'flex';
+            document.getElementById('action-bar').style.display = 'block';
+            loadLevel(currentLevelIndex);
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        function nextLevel() {
+            currentLevelIndex++;
+            if (currentLevelIndex > TOTAL_LEVELS) {
+                showResult();
+            } else {
+                loadLevel(currentLevelIndex);
+            }
+        }
+
+        function updateProgress() {
+            document.getElementById('level-num').innerText = currentLevelIndex;
+            const pct = ((currentLevelIndex - 1) / TOTAL_LEVELS) * 100;
+            document.getElementById('progress-fill').style.width = `${pct}%`;
+        }
+
+        // --- Render Engine ---
+        function loadLevel(idx) {
+            updateProgress();
+            
+            // Reset UI
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('feedback-msg').innerText = '';
+            document.getElementById('game-visual-area').innerHTML = '';
+            document.getElementById('game-interaction-area').innerHTML = '';
+            document.getElementById('main-scroll').scrollTop = 0;
+
+            const config = levelConfig[idx - 1];
+            state = { ...config, answered: false };
+
+            renderHeader(config);
+
+            switch (config.type) {
+                case 'identify':
+                    renderIdentify(config);
+                    break;
+                case 'calc_side_given_scale': // Enlarge
+                    renderCalc(config, 'enlarge');
+                    break;
+                case 'calc_reduction': // Reduce
+                    renderCalc(config, 'reduce');
+                    break;
+                case 'calc_scale_given_sides':
+                    renderCalcScale(config);
+                    break;
+                case 'trap_angle':
+                    renderTrapAngle(config);
+                    break;
+            }
+        }
+
+        function renderHeader(config) {
+            const block = document.getElementById('game-question-block');
+            const tag = document.getElementById('q-tag');
+            const text = document.getElementById('q-text');
+            const btn = document.getElementById('btn-speak-q');
+
+            let color = 'blue';
+            if (config.type.includes('calc')) color = 'green';
+            if (config.type === 'trap_angle') color = 'purple';
+
+            block.className = `w-full p-4 rounded-xl border-2 mb-4 transition-colors duration-300 bg-${color}-50 border-${color}-100`;
+            tag.className = `bg-${color}-600 text-white text-xs px-2 py-1 rounded`;
+            
+            let typeName = "觀念題";
+            if (config.type.includes('calc')) typeName = "計算題";
+            if (config.type === 'trap_angle') typeName = "陷阱題";
+            tag.innerText = typeName;
+
+            text.innerText = config.title;
+            
+            btn.onclick = () => speak(config.title);
+            setGuide('仔細觀察，選出正確答案！');
+            speak(config.title);
+        }
+
+        // --- 1. Identify (Enlarge / Reduce) ---
+        function renderIdentify(config) {
+            const isReduce = config.subtype === 'reduce';
+            const container = document.getElementById('game-visual-area');
+            container.classList.remove('bg-gray-50');
+            container.classList.add('flex-col');
+            
+            // Target (Original)
+            const targetDiv = document.createElement('div');
+            targetDiv.className = "mb-4 text-center";
+            targetDiv.innerHTML = `<div class="inline-block p-2 bg-white rounded-lg border shadow-sm"><svg width="80" height="60" id="svg-target"></svg></div><div class="text-xs font-bold text-gray-500 mt-1">甲圖 (原圖)</div>`;
+            container.appendChild(targetDiv);
+            
+            // Draw Target Shape (Random Rect or Tri)
+            const shapeType = Math.random() > 0.5 ? 'rect' : 'tri';
+            const baseW = 40, baseH = 30;
+            drawShape(targetDiv.querySelector('#svg-target'), shapeType, 40-baseW/2, 30-baseH/2, baseW, baseH, '#6b7280');
+
+            // Options
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-3 gap-2 w-full px-1";
+            
+            // Generate Options
+            let opts = [];
+            if (isReduce) {
+                // Reduce: Correct is Smaller & Similar. Wrong is Bigger or Distorted.
+                opts = [
+                    { id: 'correct', w: baseW*0.5, h: baseH*0.5, valid: true }, // 0.5x Correct
+                    { id: 'wrong1', w: baseW*1.2, h: baseH*1.2, valid: false }, // Bigger (Wrong for reduce)
+                    { id: 'wrong2', w: baseW*0.5, h: baseH*0.8, valid: false }  // Distorted
+                ];
+                setGuide('找出縮小圖！形狀不能變，但要變小喔。');
+            } else {
+                // Enlarge: Correct is Bigger & Similar.
+                opts = [
+                    { id: 'correct', w: baseW*1.5, h: baseH*1.5, valid: true },
+                    { id: 'wrong1', w: baseW*0.8, h: baseH*0.8, valid: false }, // Smaller (Wrong for enlarge)
+                    { id: 'wrong2', w: baseW*1.5, h: baseH*2.0, valid: false }  // Distorted
+                ];
+                setGuide('找出放大圖！形狀不能變，但要變大喔。');
+            }
+            opts.sort(() => Math.random() - 0.5); // Randomize Options
+
+            opts.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = "option-card bg-white border-2 border-gray-200 rounded-lg p-1 h-32 flex flex-col items-center justify-center hover:border-indigo-400 active:bg-indigo-50";
+                
+                const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                svg.setAttribute("width", "100%");
+                svg.setAttribute("height", "80");
+                svg.setAttribute("viewBox", "0 0 100 80");
+                
+                // Center the shape in SVG
+                drawShape(svg, shapeType, 50-opt.w/2, 40-opt.h/2, opt.w, opt.h, '#3b82f6');
+                
+                btn.appendChild(svg);
+                btn.onclick = () => handleChoice(opt.valid, btn, isReduce ? '縮小圖要變小且形狀不變喔！' : '放大圖要變大且形狀不變喔！');
+                grid.appendChild(btn);
+            });
+            document.getElementById('game-interaction-area').appendChild(grid);
+        }
+
+        function drawShape(svg, type, x, y, w, h, color) {
+            const el = document.createElementNS("http://www.w3.org/2000/svg", type === 'rect' ? 'rect' : 'polygon');
+            if (type === 'rect') {
+                el.setAttribute("x", x);
+                el.setAttribute("y", y);
+                el.setAttribute("width", w);
+                el.setAttribute("height", h);
+            } else {
+                // Isosceles Triangle
+                el.setAttribute("points", `${x},${y+h} ${x+w},${y+h} ${x+w/2},${y}`);
+            }
+            el.setAttribute("fill", color);
+            el.setAttribute("stroke", "#000");
+            el.setAttribute("stroke-width", "1"); // cleaner lines
+            svg.appendChild(el);
+        }
+
+
+        // --- 2. Calculation (Enlarge/Reduce) with Choice Scaffold ---
+        function renderCalc(config, mode) {
+            const isEnlarge = mode === 'enlarge';
+            const scale = config.scale; // Scale from config
+            const oldSide = Math.floor(Math.random() * 5) + 4; // Randomize Side Length (4-8)
+            const answer = isEnlarge ? oldSide * scale : oldSide / scale;
+            
+            // Visual: Full Shapes
+            const visual = document.getElementById('game-visual-area');
+            
+            // SVG Construction
+            const svgW = 300;
+            const svgH = 140;
+            
+            // Shape Logic (Rectangle for clear side labeling)
+            const rectH = 40;
+            const rectW_Old = 40; 
+            const rectW_New = isEnlarge ? rectW_Old * 1.5 : rectW_Old * 0.6; // Visual scale only
+            
+            visual.innerHTML = `
+                <svg width="100%" height="100%" viewBox="0 0 ${svgW} ${svgH}" class="mx-auto">
+                    <!-- Arrow -->
+                    <defs>
+                        <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="0" refY="3.5" orient="auto">
+                            <polygon points="0 0, 10 3.5, 0 7" fill="#9ca3af" />
+                        </marker>
+                    </defs>
+                    
+                    <!-- Old Shape Group -->
+                    <g transform="translate(20, 40)">
+                        <rect x="0" y="0" width="${rectW_Old}" height="${rectH}" fill="#d1fae5" stroke="#059669" stroke-width="2"/>
+                        <text x="${rectW_Old/2}" y="${rectH + 20}" text-anchor="middle" font-weight="bold" fill="#059669">${oldSide}cm</text>
+                        <text x="${rectW_Old/2}" y="-10" text-anchor="middle" font-size="12" fill="#6b7280">原圖</text>
+                    </g>
+
+                    <!-- Arrow & Scale Label -->
+                    <line x1="${rectW_Old + 30}" y1="${rectH + 40}" x2="${rectW_Old + 80}" y2="${rectH + 40}" stroke="#9ca3af" stroke-width="2" marker-end="url(#arrowhead)" transform="translate(0, -20)"/>
+                    <text x="${rectW_Old + 55}" y="50" text-anchor="middle" font-weight="bold" fill="#ef4444" font-size="14">${isEnlarge ? '放大' : '縮小'}${scale}倍</text>
+
+                    <!-- New Shape Group -->
+                    <g transform="translate(${rectW_Old + 100}, ${isEnlarge ? 30 : 50})">
+                        <rect x="0" y="0" width="${rectW_New}" height="${isEnlarge ? rectH*1.5 : rectH*0.6}" fill="#dbeafe" stroke="#2563eb" stroke-width="2" stroke-dasharray="4"/>
+                        <text x="${rectW_New/2}" y="${(isEnlarge ? rectH*1.5 : rectH*0.6) + 20}" text-anchor="middle" font-weight="bold" fill="#2563eb" font-size="18">? cm</text>
+                         <text x="${rectW_New/2}" y="-10" text-anchor="middle" font-size="12" fill="#6b7280">${isEnlarge ? '放大圖' : '縮小圖'}</text>
+                    </g>
+                </svg>
+            `;
+
+            // Interaction: Choice Buttons for Logic
+            const inputArea = document.getElementById('game-interaction-area');
+            inputArea.innerHTML = `<div class="text-center font-bold text-gray-600 mb-2">請選擇正確的算式：</div>`;
+            
+            const btnGrid = document.createElement('div');
+            btnGrid.className = "grid grid-cols-1 gap-3 w-full px-4";
+            
+            // Generate Choices with Random Position
+            let choices = [];
+            if (isEnlarge) {
+                // Logic: Old * Scale
+                choices = [
+                    { txt: `${oldSide} × ${scale}`, val: oldSide * scale, correct: true },
+                    { txt: `${oldSide} ÷ ${scale}`, val: oldSide / scale, correct: false }, // Trap: Divide
+                    { txt: `${oldSide} + ${scale}`, val: oldSide + scale, correct: false }  // Trap: Add
+                ];
+            } else {
+                // Logic: Old / Scale
+                choices = [
+                    { txt: `${oldSide} ÷ ${scale}`, val: oldSide / scale, correct: true },
+                    { txt: `${oldSide} × ${scale}`, val: oldSide * scale, correct: false }, // Trap: Multiply
+                    { txt: `${oldSide} - ${scale}`, val: oldSide - scale, correct: false }  // Trap: Minus
+                ];
+            }
+            choices.sort(() => Math.random() - 0.5);
+
+            choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "math-btn bg-white border-2 border-indigo-200 rounded-xl py-3 px-4 text-xl font-bold text-indigo-900 shadow-sm hover:bg-indigo-50 hover:border-indigo-400";
+                btn.innerHTML = `<span>${c.txt}</span>`;
+                btn.onclick = () => {
+                    if (state.answered) return;
+                    if (c.correct) {
+                        // Correct: Show answer inside the button and visual
+                        btn.innerHTML = `${c.txt} = <span class="text-green-600">${c.val}</span>`;
+                        btn.classList.add('border-green-500', 'bg-green-50');
+                        handleCorrect();
+                    } else {
+                        handleChoice(false, btn, isEnlarge ? '放大變長要用乘法喔！' : '縮小變短要用除法喔！');
+                    }
+                };
+                btnGrid.appendChild(btn);
+            });
+            inputArea.appendChild(btnGrid);
+            setGuide(isEnlarge ? '放大圖邊長會變長，該用乘法還是除法？' : '縮小圖邊長會變短，該用乘法還是除法？');
+        }
+
+        // --- 3. Calc Scale (Find Multiplier) ---
+        function renderCalcScale(config) {
+            // Fully Random Sides and Scale
+            const oldSide = Math.floor(Math.random() * 3) + 3; 
+            const scale = Math.floor(Math.random() * 2) + 2; 
+            const newSide = oldSide * scale;
+
+            // Visual: Triangle
+            const visual = document.getElementById('game-visual-area');
+            visual.innerHTML = `
+                <div class="flex items-center justify-around w-full px-4">
+                     <div class="text-center">
+                        <svg width="60" height="60"><polygon points="10,50 50,50 30,10" fill="#d1fae5" stroke="#059669" stroke-width="2"/></svg>
+                        <div class="font-bold text-gray-700">${oldSide}</div>
+                    </div>
+                    <div class="text-gray-400"><i class="fas fa-arrow-right"></i></div>
+                    <div class="text-center">
+                        <svg width="80" height="80"><polygon points="10,70 70,70 40,10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/></svg>
+                        <div class="font-bold text-blue-600">${newSide}</div>
+                    </div>
+                </div>
+            `;
+
+            // Interaction: Choices
+            const inputArea = document.getElementById('game-interaction-area');
+            const btnGrid = document.createElement('div');
+            btnGrid.className = "grid grid-cols-1 gap-3 w-full px-4";
+            
+            const choices = [
+                { txt: `${newSide} ÷ ${oldSide} = ${scale}`, correct: true },
+                { txt: `${newSide} - ${oldSide} = ${newSide-oldSide}`, correct: false },
+                { txt: `${newSide} + ${oldSide} = ${newSide+oldSide}`, correct: false }
+            ].sort(() => Math.random() - 0.5);
+
+            btnGrid.innerHTML = `<div class="text-center font-bold text-gray-600 mb-2">怎麼算出倍數？</div>`;
+            choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "math-btn bg-white border-2 border-indigo-200 rounded-xl py-3 px-4 text-xl font-bold text-indigo-900 shadow-sm hover:bg-indigo-50";
+                btn.innerText = c.txt.split('=')[0] + " = ?"; 
+                btn.onclick = () => {
+                     if (state.answered) return;
+                     if (c.correct) {
+                        btn.innerText = c.txt;
+                        btn.classList.add('border-green-500', 'bg-green-50');
+                        handleCorrect();
+                     } else {
+                        handleChoice(false, btn, '算倍數要用除法：後來的 ÷ 原來的');
+                     }
+                };
+                btnGrid.appendChild(btn);
+            });
+            inputArea.appendChild(btnGrid);
+            setGuide('想一想，從幾變成幾？要怎麼算倍數？');
+        }
+
+        // --- 4. Trap Angle (Now Randomized) ---
+        function renderTrapAngle(config) {
+            // Randomize Angle and Scale for this instance
+            const angleOptions = [30, 45, 60, 90];
+            const randomAngle = angleOptions[Math.floor(Math.random() * angleOptions.length)];
+            const randomScale = Math.floor(Math.random() * 2) + 2; // 2 or 3
+            const wrongAngle = randomAngle * randomScale;
+            
+            state.answer = randomAngle; // Set correct answer for this round
+
+            // Visual
+            const visual = document.getElementById('game-visual-area');
+             visual.innerHTML = `
+                 <div class="flex justify-center items-center gap-6">
+                    <div class="relative">
+                        <div class="w-20 h-20 flex items-end justify-center pb-1 border border-gray-200 rounded bg-white shadow-sm">
+                            <span class="font-bold text-red-500 text-xl">${randomAngle}°</span>
+                        </div>
+                        <div class="text-center text-xs font-bold text-gray-500 mt-1">原圖</div>
+                    </div>
+                    <div class="text-2xl text-purple-300">➜</div>
+                    <div class="relative group">
+                         <div class="w-28 h-28 flex items-end justify-center pb-1 border-2 border-dashed border-purple-300 rounded bg-purple-50 relative" id="trap-shape">
+                            <span class="font-bold text-purple-600 text-3xl">?</span>
+                         </div>
+                        <div class="text-center text-xs font-bold text-purple-600 mt-1">放大${randomScale}倍</div>
+                    </div>
+                </div>
+            `;
+            
+            const inputArea = document.getElementById('game-interaction-area');
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-2 gap-4 px-4";
+            
+            // Randomize button order
+            const btns = [
+                { 
+                    val: wrongAngle, 
+                    text: `${wrongAngle}°`, 
+                    sub: `變大${randomScale}倍`, 
+                    correct: false 
+                },
+                { 
+                    val: randomAngle, 
+                    text: `${randomAngle}°`, 
+                    sub: `維持不變`, 
+                    correct: true 
+                }
+            ].sort(() => Math.random() - 0.5);
+
+            btns.forEach(btn => {
+                const b = document.createElement('button');
+                b.className = "bg-white border-2 border-gray-200 py-4 rounded-xl text-xl font-bold shadow-sm hover:bg-gray-50 active:scale-95 transition flex flex-col items-center";
+                b.innerHTML = `<span>${btn.text}</span><span class="text-xs font-normal text-gray-400 mt-1">${btn.sub}</span>`;
+                b.onclick = () => handleTrapAnswer(btn.val);
+                grid.appendChild(b);
+            });
+            
+            inputArea.appendChild(grid);
+            setGuide('圖形放大後，尖尖的角度會張得更開嗎？');
+        }
+
+        // --- Handlers ---
+        function handleChoice(isValid, btn, errorMsg) {
+            if (state.answered) return;
+            if (isValid) {
+                state.answered = true;
+                btn.classList.add('border-green-500', 'bg-green-50');
+                btn.style.borderColor = '#22c55e';
+                handleCorrect();
+            } else {
+                btn.classList.add('shake', 'border-red-500', 'bg-red-50');
+                playSound('wrong');
+                setGuide(errorMsg, 'error');
+                speak('選錯囉，再想一想。');
+                setTimeout(() => btn.classList.remove('shake', 'bg-red-50'), 500);
+            }
+        }
+
+        function handleTrapAnswer(val) {
+            if (state.answered) return;
+            
+            // Compare value with stored state.answer (which is the randomAngle)
+            if (val === state.answer) {
+                state.answered = true;
+                handleCorrect();
+                setGuide('答對了！放大圖的角度是不會變的。');
+            } else {
+                playSound('wrong');
+                setGuide('不對喔！角度如果變大，形狀就歪掉了。', 'error');
+                document.getElementById('trap-shape').classList.add('shake');
+                setTimeout(() => document.getElementById('trap-shape').classList.remove('shake'), 500);
+            }
+        }
+
+        function handleCorrect() {
+            score += 100;
+            document.getElementById('score-display').innerText = score;
+            const msg = document.getElementById('feedback-msg');
+            msg.innerText = "Correct! 答對了！";
+            msg.className = "text-center font-bold text-lg mb-2 h-6 text-green-600 animate-bounce";
+            
+            playSound('correct');
+            confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
+            
+            // Show Next Button
+            const nextBtn = document.getElementById('next-btn');
+            nextBtn.classList.remove('hidden');
+            nextBtn.style.display = 'flex';
+            
+            // Auto scroll to bottom to show button
+            setTimeout(() => {
+                const main = document.getElementById('main-scroll');
+                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+            }, 100);
+        }
+
+        function showResult() {
+            document.getElementById('screen-game').classList.add('hidden');
+            document.getElementById('screen-result').classList.remove('hidden');
+            document.getElementById('action-bar').style.display = 'none';
+            document.getElementById('final-score').innerText = score;
+            
+            playSound('win');
+            let title = "幾何學徒";
+            if (score >= 900) title = "🏆 傳奇修復大師";
+            else if (score >= 700) title = "🥇 資深館長";
+            
+            document.getElementById('final-title').innerText = title;
+            speak(`恭喜通關！你的總分是${score}分。`);
+        }
+    </script>
+</body>
+</html>
